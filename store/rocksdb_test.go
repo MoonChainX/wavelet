@@ -1,8 +1,8 @@
 package store
 
 import (
-	"crypto/rand"
 	"github.com/stretchr/testify/assert"
+	"math/rand"
 	"testing"
 )
 
@@ -20,19 +20,17 @@ func BenchmarkRocksDB(b *testing.B) {
 		var randomKey [128]byte
 		var randomValue [600]byte
 
-		rand.Read(randomKey[:])
-		rand.Read(randomValue[:])
+		_, err := rand.Read(randomKey[:])
+		assert.NoError(b, err)
+		_, err = rand.Read(randomValue[:])
+		assert.NoError(b, err)
 
 		err = db.Put(randomKey[:], randomValue[:])
-		if err != nil {
-			b.Fatal(err)
-		}
+		assert.NoError(b, err)
 
 		value, err := db.Get(randomKey[:])
-		if err != nil {
-			b.Fatal(err)
-		}
+		assert.NoError(b, err)
 
-		assert.EqualValues(b, value, randomValue[:])
+		assert.EqualValues(b, randomValue[:], value)
 	}
 }
