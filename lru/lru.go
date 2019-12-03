@@ -22,31 +22,46 @@ package lru
 import (
 	"container/list"
 	"sync"
+
+	"github.com/mauricelam/genny/generic"
 )
 
-type LRU struct {
+//nolint:lll
+//go:generate genny -in=$GOFILE -out=../ledger_collapse_lru_gen.go -pkg wavelet gen "KeyType=[32]byte ValueType=*CollapseState NameType=Collapse"
+
+//nolint:lll
+//go:generate genny -in=$GOFILE -out=../avl/node_lru_gen.go -pkg avl gen "KeyType=[16]byte ValueType=*node NameType=node"
+
+//nolint:lll
+//go:generate genny -in=$GOFILE -out=vm_lru_gen.go -pkg lru gen "KeyType=[32]byte ValueType=*exec.VirtualMachine NameType=VM"
+
+type KeyType generic.Type
+type ValueType generic.Type
+type NameType generic.Type
+
+type NameTypeLRU struct {
 	sync.Mutex
 
 	size int
 
-	elements map[interface{}]*list.Element
-	access   *list.List // *objectInfo
+	elements map[KeyType]*list.Element
+	access   *list.List
 }
 
-type objectInfo struct {
-	key interface{}
-	obj interface{}
+type objectInfoNameType struct {
+	key KeyType
+	obj ValueType
 }
 
-func NewLRU(size int) *LRU {
-	return &LRU{
+func NewNameTypeLRU(size int) *NameTypeLRU {
+	return &NameTypeLRU{
 		size:     size,
-		elements: make(map[interface{}]*list.Element, size),
+		elements: make(map[KeyType]*list.Element, size),
 		access:   list.New(),
 	}
 }
 
-func (l *LRU) Load(key interface{}) (interface{}, bool) {
+func (l *NameTypeLRU) Load(key KeyType) (ValueType, bool) {
 	l.Lock()
 	defer l.Unlock()
 
@@ -57,26 +72,26 @@ func (l *LRU) Load(key interface{}) (interface{}, bool) {
 
 	l.access.MoveToFront(elem)
 
-	return elem.Value.(*objectInfo).obj, ok
+	return elem.Value.(*objectInfoNameType).obj, ok
 }
 
-func (l *LRU) LoadOrPut(key interface{}, val interface{}) (interface{}, bool) {
+func (l *NameTypeLRU) LoadOrPut(key KeyType, val ValueType) (ValueType, bool) {
 	l.Lock()
 	defer l.Unlock()
 
 	elem, ok := l.elements[key]
 
 	if ok {
-		val = elem.Value.(*objectInfo).obj
+		val = elem.Value.(*objectInfoNameType).obj
 		l.access.MoveToFront(elem)
 	} else {
-		l.elements[key] = l.access.PushFront(&objectInfo{
+		l.elements[key] = l.access.PushFront(&objectInfoNameType{
 			key: key,
 			obj: val,
 		})
 		for len(l.elements) > l.size {
 			back := l.access.Back()
-			info := back.Value.(*objectInfo)
+			info := back.Value.(*objectInfoNameType)
 			delete(l.elements, info.key)
 			l.access.Remove(back)
 		}
@@ -85,57 +100,30 @@ func (l *LRU) LoadOrPut(key interface{}, val interface{}) (interface{}, bool) {
 	return val, ok
 }
 
-func (l *LRU) Put(key interface{}, val interface{}) {
+func (l *NameTypeLRU) Put(key KeyType, val ValueType) {
 	l.Lock()
 	defer l.Unlock()
 
 	elem, ok := l.elements[key]
 
 	if ok {
-		elem.Value.(*objectInfo).obj = val
+		elem.Value.(*objectInfoNameType).obj = val
 		l.access.MoveToFront(elem)
 	} else {
-		l.elements[key] = l.access.PushFront(&objectInfo{
+		l.elements[key] = l.access.PushFront(&objectInfoNameType{
 			key: key,
 			obj: val,
 		})
 		for len(l.elements) > l.size {
 			back := l.access.Back()
-			info := back.Value.(*objectInfo)
+			info := back.Value.(*objectInfoNameType)
 			delete(l.elements, info.key)
 			l.access.Remove(back)
 		}
 	}
 }
 
-func (l *LRU) PutWithEvictCallback(key interface{}, val interface{}, onEvict func(key interface{}, val interface{})) {
-	l.Lock()
-	defer l.Unlock()
-
-	elem, ok := l.elements[key]
-
-	if ok {
-		elem.Value.(*objectInfo).obj = val
-		l.access.MoveToFront(elem)
-	} else {
-		l.elements[key] = l.access.PushFront(&objectInfo{
-			key: key,
-			obj: val,
-		})
-		for len(l.elements) > l.size {
-			back := l.access.Back()
-			info := back.Value.(*objectInfo)
-			delete(l.elements, info.key)
-			l.access.Remove(back)
-
-			if onEvict != nil {
-				onEvict(info.key, info.obj)
-			}
-		}
-	}
-}
-
-func (l *LRU) Remove(key interface{}) {
+func (l *NameTypeLRU) Remove(key KeyType) {
 	l.Lock()
 	defer l.Unlock()
 
